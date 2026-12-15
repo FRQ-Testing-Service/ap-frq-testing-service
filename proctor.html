@@ -69,6 +69,54 @@
       border-radius: 8px;
       text-align: center;
     }
+    .submission-card {
+      border: 1px solid #d1d5db;
+      border-radius: 8px;
+      padding: 16px;
+      margin-top: 16px;
+      background: #f9fafb;
+    }
+    .submission-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid #e5e7eb;
+      padding-bottom: 10px;
+      margin-bottom: 10px;
+    }
+    .badge-clean {
+      background: #d1fae5;
+      color: #065f46;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .badge-flagged {
+      background: #fee2e2;
+      color: #991b1b;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+    }
+    .answer-item {
+      margin-top: 8px;
+      padding: 10px 12px;
+      background: white;
+      border: 1px solid #e5e7eb;
+      border-radius: 6px;
+      font-size: 0.95rem;
+      white-space: pre-wrap;
+    }
+    .log-box {
+      margin-top: 10px;
+      padding: 10px 12px;
+      background: #fef2f2;
+      border-left: 4px solid #dc2626;
+      font-size: 0.85rem;
+      color: #7f1d1d;
+    }
   </style>
 </head>
 <body>
@@ -102,7 +150,18 @@
       <h1 id="generated-code" style="letter-spacing: 4px; color: #047857; margin: 8px 0;"></h1>
     </div>
   </div>
-
+  <!-- Student Submissions & Integrity Dashboard -->
+  <div class="container">
+    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+      <h2 style="margin: 0;">Student Submissions & Integrity Dashboard</h2>
+      <div style="display: flex; gap: 8px; align-items: center;">
+        <input id="lookup-code" type="text" maxlength="6" placeholder="JOIN CODE" style="width: 130px; text-transform: uppercase; font-weight: 700; text-align: center;">
+        <button class="secondary-btn" onclick="loadSubmissions()">Load / Refresh Results</button>
+      </div>
+    </div>
+    <p id="dashboard-status" style="color: #4b5563; margin-top: 12px;">Publish an exam above or enter a 6-character Join Code to view student submissions.</p>
+    <div id="submissions-list"></div>
+  </div>
   <script>
 const SUPABASE_URL = "https://ematoigocgwwpklllbyz.supabase.co";
 const SUPABASE_KEY = "sb_publishable_mK-r-JkzbKiQ_p7fcklHSA_keiBbGAK";
@@ -203,6 +262,72 @@ async function generateExam() {
 
   document.getElementById("generated-code").textContent = code;
   document.getElementById("code-banner").style.display = "block";
+}
+async function loadSubmissions() {
+  const code = document.getElementById("lookup-code").value.trim().toUpperCase();
+  const listEl = document.getElementById("submissions-list");
+  const statusEl = document.getElementById("dashboard-status");
+
+  if (code.length !== 6) {
+    statusEl.textContent = "Please enter a valid 6-character Join Code.";
+    return;
+  }
+
+  statusEl.textContent = `Loading submissions for Join Code ${code}...`;
+
+  const { data: submissions, error } = await db
+    .from("submissions")
+    .select("*")
+    .eq("exam_code", code)
+    .order("submitted_at", { ascending: false });
+
+  if (error) {
+    statusEl.textContent = "Error loading submissions: " + error.message;
+    return;
+  }
+
+  if (!submissions || submissions.length === 0) {
+    statusEl.textContent = `Join Code ${code}: 0 submissions received yet.`;
+    listEl.innerHTML = "";
+    return;
+  }
+
+  statusEl.textContent = `Join Code ${code}: Showing ${submissions.length} student submission(s).`;
+  listEl.innerHTML = "";
+
+  submissions.forEach((sub) => {
+    const logs = sub.integrity_logs || [];
+    const flagCount = logs.length;
+    const badgeClass = flagCount === 0 ? "badge-clean" : "badge-flagged";
+    const badgeText = flagCount === 0 ? "✓ 0 Flags" : `⚠ ${flagCount} Integrity Flag(s)`;
+    const timeFormatted = new Date(sub.submitted_at).toLocaleTimeString();
+
+    let answersHtml = "";
+    for (const [part, text] of Object.entries(sub.answers || {})) {
+      answersHtml += `<div class="answer-item"><strong>Part ${part}:</strong>\n${text || "<em>No response entered</em>"}</div>`;
+    }
+
+    let logsHtml = "";
+    if (flagCount > 0) {
+      const items = logs.map(l => typeof l === "string" ? l : `[${l.timestamp}] ${l.reason}`).join("<br>");
+      logsHtml = `<div class="log-box"><strong>Security Events:</strong><br>${items}</div>`;
+    }
+
+    const card = document.createElement("div");
+    card.className = "submission-card";
+    card.innerHTML = `
+      <div class="submission-header">
+        <div>
+          <strong style="font-size: 1.05rem;">${sub.student_name || "Unnamed Student"}</strong>
+          <span style="color: #6b7280; font-size: 0.85rem; margin-left: 8px;">Submitted at ${timeFormatted}</span>
+        </div>
+        <span class="${badgeClass}">${badgeText}</span>
+      </div>
+      ${logsHtml}
+      ${answersHtml}
+    `;
+    listEl.appendChild(card);
+  });
 }
 </script>
 </body>
