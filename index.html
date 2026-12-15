@@ -241,7 +241,9 @@ async function startExam() {
   // Overwrite hardcoded settings with database values
   totalSeconds = exam.minutes * 60;
   examPrompts = exam.prompts || [];
-  document.querySelector("#left-stimulus p").textContent = exam.stimulus || "No stimulus provided.";
+  document.querySelector("#left-stimulus p").textContent = exam.stimulus || (exam.image_url ? "" : "No stimulus provided.");
+document.getElementById("left-stimulus").insertAdjacentHTML("beforeend", exam.image_url ? `<img src="${exam.image_url}" style="max-width: 100%; border-radius: 6px; margin-top: 12px;">` : "");
+
 
   buildQuestions();
   document.getElementById("entrance-box").style.display = "none";
