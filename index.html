@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html>
+<head>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+#report-log-list { 
+text-align: left; display: inline-block;
+}
+#entrance-box, #submission-screen {
+max-width: 550px;
+margin: 80px auto;
+padding: 28px;
+border: 1px solid #d1d5db;
+border-radius: 12px;
+text-align: center;
+box-shadow: 0 4px 12px rgba(0,0,0,0.08);
+}
+#fullscreen-blocker, #lock-screen {
+position: fixed;
+top: 50%;
+left: 50%;
+transform: translate(-50%, -50%);
+background-color: white;
+max-width: 450px;
+width: 90%;
+padding: 28px;
+border: 2px solid #dc2626;
+border-radius: 12px;
+text-align: center;
+box-shadow: 0 10px 25px rgba(0,0,0,0.3);
+z-index: 1000;
+}
+#warning-banner {
+margin: 0;
+padding: 10px;
+text-align: center;
+background-color: #fef2f2;
+color: #dc2626;
+font-weight: bold;
+}
+body {
+font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+margin: 0;
+background-color: #ffffff;
+color: #111827;
+}
+.top-header {
+background-color: #f3f4f6;
+border-bottom: 1px solid #d1d5db;
+padding: 12px 24px;
+display: flex;
+justify-content: space-between;
+align-items: center;
+}
+#timer {
+margin: 0;
+font-size: 1.5rem;
+}
+.split-screen {
+display: flex;
+gap: 20px;
+padding: 24px;
+height: calc(100vh - 80px);
+box-sizing: border-box;
+}
+.pane {
+width: 50%;
+border: 1px solid #d1d5db;
+border-radius: 8px;
+padding: 20px;
+background-color: #fafafa;
+overflow-y: auto;
+}
+textarea {
+width: 100%;
+height: 55vh;
+padding: 12px;
+font-size: 1rem;
+font-family: inherit;
+border: 1px solid #9ca3af;
+border-radius: 6px;
+resize: none;
+box-sizing: border-box;
+}
+button {
+background-color: #1d4ed8;
+color: white;
+border: none;
+padding: 10px 20px;
+border-radius: 999px;
+font-weight: 600;
+cursor: pointer;
+}
+button:hover {
+background-color: #1e40af;
+}
+</style>
+</head>
+<body>
+<p id="warning-banner" style="color: red; font-weight: bold;" ></p>
+<div id="exam-area" style="display: none;">
+<div class="top-header">
+<strong>Section II: Free-Response Questions</strong>
+<h1 id="timer">5:05</h1>
+<span>AP© Practice FRQ Portal</span> <button onclick="submitExam()">Submit Exam</button>
+</div>
+<div class="split-screen">
+<div id="left-stimulus" class="pane">
+<h3>Stimulus</h3>
+<p>Put your map, chart, or reading passage here.</p>
+</div>
+<div id="right-writing" class="pane">
+  <h3>Question 1</h3>
+  <div id="questions-container"></div>
+  <div id="switcher-bar" style="margin-top: 15px; display: flex; gap: 8px; flex-wrap: wrap;"></div>
+</div>
+</div>
+</div>
+<div id="entrance-box">
+<h2>AP© Practice FRQ Exam Integrity Notice</h2>
+<p>Once you begin, this exam will enter fullscreen mode. Leaving fullscreen, right clicking, switching tabs, or using copy/paste shortcuts will be automatically logged and reported to your proctor. Attempting to gain access to the page's scripts will cause locking of the exam.</p>
+<div style="margin: 16px 0; display: flex; flex-direction: column; gap: 10px; align-items: center;">
+  <input id="student-name" type="text" placeholder="Enter your full name" style="padding: 10px; width: 80%; border: 1px solid #9ca3af; border-radius: 6px; font-size: 1rem;">
+  <input id="join-code" type="text" placeholder="Enter 6-character exam code" style="padding: 10px; width: 80%; border: 1px solid #9ca3af; border-radius: 6px; font-size: 1rem; text-transform: uppercase;">
+</div>
+<button id="start-btn" onclick="startExam()">I Understand — Start Exam</button>
+<p> AP© is a registered trademark of College Board, and is in no way affiliated with this testing service. This service is not the official platform of or endorsed by College Board.</p>
+</div>
+<div id="fullscreen-blocker" style="display: none;">
+<h2>Fullscreen Exited</h2>
+<p>You left fullscreen mode during the exam. This has been logged for your proctor.</p>
+<button onclick="reEnterFullscreen()">Return to Fullscreen</button>
+</div>
+<div id="lock-screen" style="display: none; color: red;">
+<h2>Exam Locked</h2>
+<p id="lock-reason"></p>
+<p>Please notify your proctor immediately.</p>
+</div>
+<div id="submission-screen" style="display: none;">
+<p id="report-student"></p>
+<h2>Exam Submitted</h2>
+<p id="report-flags"></p>
+<ul id="report-log-list"></ul>
+<p><strong>Student Response:</strong></p>
+<p id="report-answer" style="white-space: pre-wrap; text-align: left;"></p>
+</div>
+<p id="flag-display" style="display: none;">Flags: 0</p>
+
+<script>
+// ===SUPABASE CONNECTION===
+const SUPABASE_URL = "https://ematoigocgwwpklllbyz.supabase.co";
+const SUPABASE_KEY = "sb_publishable_mK-r-JkzbKiQ_p7fcklHSA_keiBbGAK";
+const db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+// ===EXAM SETTINGS===
+let totalSeconds = 305;
+let endTime;
+let timerLoop;
+let examActive = false;
+let examPrompts = [];
+// ===DYNAMIC QUESTION BUILDER===
+function buildQuestions() {
+  let container = document.getElementById("questions-container");
+  let switcher = document.getElementById("switcher-bar");
+  container.innerHTML = "";
+  switcher.innerHTML = "";
+
+  examPrompts.forEach(function(item, index) {
+    let displayStyle = (index === 0) ? "block" : "none";
+    container.innerHTML +=
+      '<div id="part-' + item.letter + '" class="frq-part" style="display: ' + displayStyle + ';">' +
+        '<p><strong>' + item.letter + '.</strong> ' + item.text + '</p>' +
+        '<textarea id="answer-' + item.letter + '" class="answer-box" placeholder="Type Part ' + item.letter + ' response..."></textarea>' +
+      '</div>';
+
+    switcher.innerHTML +=
+      '<button onclick="showPart(\'' + item.letter + '\')">' + item.letter + '</button>';
+  });
+}
+
+function showPart(letter) {
+  document.querySelectorAll(".frq-part").forEach(function(part) {
+    part.style.display = "none";
+  });
+  document.getElementById("part-" + letter).style.display = "block";
+}
+
+// ===COUNTDOWN ENGINE===
+function countDown() {
+let timeLeft = Math.ceil((endTime - Date.now()) / 1000);
+if (timeLeft <= 0) {
+document.getElementById("timer").textContent = "0:00";
+submitExam();
+return;
+}
+// ===TIME FORMATTING AND TIME ALERT===
+let minutes = Math.floor(timeLeft / 60);
+let seconds = timeLeft % 60;
+if (seconds < 10) {
+seconds = "0" + seconds;
+}
+document.getElementById("timer").textContent = minutes + ":" + seconds;
+if (timeLeft <= 300) {
+document.getElementById("timer").style.color = "red";
+}
+}
+// ===START BUTTON HANDLING===
+let studentName = "";
+let joinCode = "";
+
+async function startExam() {
+  studentName = document.getElementById("student-name").value.trim();
+  joinCode = document.getElementById("join-code").value.trim().toUpperCase();
+
+  if (studentName === "" || joinCode === "") {
+    alert("Please enter both your full name and the exam join code before starting.");
+    return;
+  }
+  if (joinCode.length !== 6) {
+    alert("Exam join codes must be exactly 6 characters long.");
+    return;
+  }
+
+  let startBtn = document.getElementById("start-btn");
+  startBtn.disabled = true;
+  startBtn.textContent = "Loading Exam...";
+
+  // Fetch exam from Supabase using the Join Code
+  const { data: exam, error } = await db
+    .from("exams")
+    .select("*")
+    .eq("code", joinCode)
+    .single();
+
+  if (error || !exam) {
+    startBtn.disabled = false;
+    startBtn.textContent = "I Understand — Start Exam";
+    alert("Exam code not found. Double-check the 6-character code with your proctor.");
+    return;
+  }
+
+  // Overwrite hardcoded settings with database values
+  totalSeconds = exam.minutes * 60;
+  examPrompts = exam.prompts || [];
+  document.querySelector("#left-stimulus p").textContent = exam.stimulus || "No stimulus provided.";
+
+  buildQuestions();
+  document.getElementById("entrance-box").style.display = "none";
+  document.documentElement.requestFullscreen();
+  endTime = Date.now() + (totalSeconds * 1000);
+  countDown();
+  timerLoop = setInterval(countDown, 1000);
+  examActive = true;
+  document.getElementById("exam-area").style.display = "block";
+}
+
+// ===EXAM INTEGRITY===
+let flagCount = 0;
+let flagLog = [];
+function addFlag(reason) {
+if (examActive === true) {
+flagCount = flagCount+1;
+let currentClock = document.getElementById("timer").textContent;
+flagLog.push(currentClock + " remaining — " + reason);
+document.getElementById("flag-display").textContent = "Flags:" + flagCount;
+document.getElementById("warning-banner").textContent = "⚠️ Warning: " + reason + " (Logged for proctor). Please abide by integrity rules!";
+setTimeout(function() {
+document.getElementById("warning-banner").textContent = "";
+}, 4000);
+}
+}
+function lockExam(reason) {
+if (examActive === true) {
+flagCount = flagCount+1
+let currentClock = document.getElementById("timer").textContent;
+flagLog.push(currentClock + " remaining — LOCKED: " + reason);
+document.getElementById("flag-display").textContent="Flags:"+flagCount;
+examActive = false;
+clearInterval(timerLoop);
+document.getElementById("lock-reason").textContent = "Reason: " + reason;
+document.getElementById("lock-screen").style.display = "block";
+document.querySelectorAll(".answer-box").forEach(function(box) {
+box.disabled = true;
+});
+document.getElementById("exam-area").style.display = "none";
+}
+}
+window.addEventListener("blur", function() {
+addFlag("Left Exam Window");
+});
+document.addEventListener("paste", function(e) {
+e.preventDefault();
+addFlag("Attempted to paste text");
+});
+document.addEventListener("copy", function(e) {
+e.preventDefault();
+addFlag("Attempted to copy text");
+});
+document.addEventListener("fullscreenchange", function() {
+if (!document.fullscreenElement && examActive === true) {
+addFlag("Exited fullscreen mode");
+document.getElementById("fullscreen-blocker").style.display = "block";
+document.querySelectorAll(".answer-box").forEach(function(box) {
+box.disabled = true;
+});
+}
+});
+function reEnterFullscreen() {
+document.documentElement.requestFullscreen();
+document.getElementById("fullscreen-blocker").style.display = "none";
+document.querySelectorAll(".answer-box").forEach(function(box) {
+box.disabled = false;
+});
+
+}
+document.addEventListener("contextmenu", function(e) {
+e.preventDefault();
+addFlag("Attempted to right-click");
+});
+document.addEventListener("keydown", function(e) {
+if (e.key === "F12" || (e.ctrlKey && e.shiftKey && e.key === "I") || (e.metaKey && e.altKey && e.key === "I")) {
+e.preventDefault();
+lockExam("Attempted to open Inspect Mode. Your exam is locked and will not reopen.");
+}
+});
+// === SUBMISSION HANDLER ===
+async function submitExam() {
+  document.getElementById("report-student").textContent = "Student: " + studentName + " | Exam Code: " + joinCode;
+  examActive = false;
+  clearInterval(timerLoop);
+
+  if (document.fullscreenElement) {
+    document.exitFullscreen();
+  }
+
+  let fullResponse = "";
+  let answersObj = {};
+
+  examPrompts.forEach(function(item) {
+    let text = document.getElementById("answer-" + item.letter).value;
+    fullResponse = fullResponse + "Part " + item.letter + ": " + text + "\n\n";
+    answersObj[item.letter] = text;
+  });
+
+  // Upload student answers and integrity logs to Supabase
+  const { error } = await db
+    .from("submissions")
+    .insert([
+      {
+        exam_code: joinCode,
+        student_name: studentName,
+        answers: answersObj,
+        integrity_logs: flagLog
+      }
+    ]);
+
+  if (error) {
+    alert("Warning: Could not upload submission to database (" + error.message + ").");
+  }
+
+  document.getElementById("report-answer").textContent = fullResponse;
+
+  // Show and color-code the flag count
+  let flagReport = document.getElementById("report-flags");
+  flagReport.textContent = "Total Flags: " + flagCount;
+
+  if (flagCount === 0) {
+    flagReport.style.color = "green";
+  } else if (flagCount <= 2) {
+    flagReport.style.color = "orange";
+  } else {
+    flagReport.style.color = "red";
+  }
+
+  // Display timestamped flag log list
+  let logList = document.getElementById("report-log-list");
+  logList.innerHTML = "";
+
+  flagLog.forEach(function(item) {
+    let li = document.createElement("li");
+    li.textContent = item;
+    logList.appendChild(li);
+  });
+
+  // Hide the exam and show the report screen
+  document.getElementById("exam-area").style.display = "none";
+  document.getElementById("fullscreen-blocker").style.display = "none";
+  document.getElementById("submission-screen").style.display = "block";
+}
+</script>
+</body>
+</html>
