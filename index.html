@@ -122,8 +122,9 @@ background-color: #1e40af;
 <p>Once you begin, this exam will enter fullscreen mode. Leaving fullscreen, right clicking, switching tabs, or using copy/paste shortcuts will be automatically logged and reported to your proctor. Attempting to gain access to the page's scripts will cause locking of the exam.</p>
 <div style="margin: 16px 0; display: flex; flex-direction: column; gap: 10px; align-items: center;">
   <input id="student-name" type="text" placeholder="Enter your full name" style="padding: 10px; width: 80%; border: 1px solid #9ca3af; border-radius: 6px; font-size: 1rem;">
-  <input id="join-code" type="text" placeholder="Enter 6-character exam code (do NOT press start before your proctor tells you to!)" style="padding: 10px; width: 80%; border: 1px solid #9ca3af; border-radius: 6px; font-size: 1rem; text-transform: uppercase;">
+  <input id="join-code" type="text" placeholder="6-character exam code" style="padding: 10px; width: 80%; border: 1px solid #9ca3af; border-radius: 6px; font-size: 1rem; text-transform: uppercase;">
 </div>
+<p style="color: red;">Do NOT press "Start Exam" until your proctor permits you to begin!</p>
 <button id="start-btn" onclick="startExam()">I Understand — Start Exam</button>
 <p> AP© is a registered trademark of College Board, and is in no way affiliated with this testing service. This service is not the official platform of or endorsed by College Board.</p>
 </div>
