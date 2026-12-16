@@ -125,6 +125,28 @@
     <strong>Proctor Portal — Exam Creator & Grading</strong>
     <span>AP© Practice FRQ System</span>
   </div>
+  <!-- Proctor Passcode Lock Screen -->
+
+  <!-- Pre-Exam Room Security Checklist -->
+  <div class="container" style="background-color: #eff6ff; border-color: #93c5fd;">
+    <h2 style="margin-top: 0; color: #1e3a8a;">Pre-Exam Room Security Checklist</h2>
+    <p style="color: #374151; font-size: 0.95rem; margin-bottom: 12px;">Complete these steps before writing the Join Code on the board:</p>
+    <div style="display: flex; flex-direction: column; gap: 10px; font-size: 0.95rem;">
+      <label style="margin: 0; font-weight: normal; display: flex; align-items: center; gap: 10px; cursor: pointer;">
+        <input type="checkbox" style="width: auto;"> <strong>1. Devices & Tabs:</strong> Have students close all other browser tabs, split-screen apps, and messaging windows before opening <code>frqtesting.com</code>.
+      </label>
+      <label style="margin: 0; font-weight: normal; display: flex; align-items: center; gap: 10px; cursor: pointer;">
+        <input type="checkbox" style="width: auto;"> <strong>2. Phones & Smartwatches:</strong> Collect phones or require them powered off in backpacks (fullscreen lock only monitors the active computer).
+      </label>
+      <label style="margin: 0; font-weight: normal; display: flex; align-items: center; gap: 10px; cursor: pointer;">
+        <input type="checkbox" style="width: auto;"> <strong>3. Fullscreen Prompt:</strong> Remind students to click <em>"I Understand — Start Exam"</em> so the browser enters fullscreen immediately.
+      </label>
+      <label style="margin: 0; font-weight: normal; display: flex; align-items: center; gap: 10px; cursor: pointer;">
+        <input type="checkbox" style="width: auto;"> <strong>4. Attendance Check:</strong> Verify the number of submissions in the dashboard below matches the number of students in the room before dismissing.
+      </label>
+    </div>
+  </div>
+
 
   <div class="container">
     <h2>Create New FRQ Exam Session</h2>
@@ -144,11 +166,16 @@
       <button onclick="generateExam()">Publish Exam & Generate Join Code</button>
     </div>
 
-    <div id="code-banner">
+        <div id="code-banner">
       <h3>✅ Exam Session Ready!</h3>
-      <p>Share this 6-character join code with your students:</p>
+      <p>Share this <strong>Student Join Code</strong> with your students:</p>
       <h1 id="generated-code" style="letter-spacing: 4px; color: #047857; margin: 8px 0;"></h1>
+      <div style="margin-top: 12px; padding-top: 12px; border-top: 1px dashed #10b981;">
+        <p style="margin: 0; font-size: 0.9rem; color: #065f46;"><strong>Private Exam Passcode</strong> (save this to unlock student submissions):</p>
+        <h2 id="generated-passcode" style="letter-spacing: 3px; color: #1e3a8a; margin: 6px 0;"></h2>
+      </div>
     </div>
+
   </div>
   <!-- Student Submissions & Integrity Dashboard -->
   <div class="container">
@@ -156,7 +183,8 @@
       <h2 style="margin: 0;">Student Submissions & Integrity Dashboard</h2>
       <div style="display: flex; gap: 8px; align-items: center;">
         <input id="lookup-code" type="text" maxlength="6" placeholder="JOIN CODE" style="width: 130px; text-transform: uppercase; font-weight: 700; text-align: center;">
-        <button class="secondary-btn" onclick="loadSubmissions()">Load / Refresh Results</button>
+<input id="lookup-passcode" type="password" placeholder="EXAM PASSCODE" style="width: 165px; text-align: center;">        
+<button class="secondary-btn" onclick="loadSubmissions()">Load / Refresh Results</button>
       </div>
     </div>
     <p id="dashboard-status" style="color: #4b5563; margin-top: 12px;">Publish an exam above or enter a 6-character Join Code to view student submissions.</p>
@@ -206,6 +234,7 @@ async function generateExam() {
   let imageFile = document.getElementById("stimulus-image").files[0];
   let promptInputs = document.querySelectorAll(".prompt-input");
 
+
   let createdPrompts = [];
   promptInputs.forEach(function(input, index) {
     if (input.value.trim() !== "") {
@@ -227,7 +256,11 @@ async function generateExam() {
     let randomIndex = Math.floor(Math.random() * chars.length);
     code = code + chars[randomIndex];
   }
-
+ let examPasscode = "";
+  for (let i = 0; i < 6; i++) {
+    let randomIndex = Math.floor(Math.random() * chars.length);
+    examPasscode = examPasscode + chars[randomIndex];
+  }
   // Upload stimulus image if one was selected
   let imageUrl = null;
   if (imageFile) {
@@ -253,25 +286,50 @@ async function generateExam() {
   // Save exam row (including image_url) into Supabase
   const { error } = await db
     .from("exams")
-    .insert([{ code: code, minutes: minutes, stimulus: stimulus, image_url: imageUrl, prompts: createdPrompts }]);
+    .insert([{ code: code, proctor_passcode:examPasscode, minutes: minutes, stimulus: stimulus, image_url: imageUrl, prompts: createdPrompts }]);
 
   if (error) {
     alert("Error saving exam: " + error.message);
     return;
   }
 
-  document.getElementById("generated-code").textContent = code;
+    document.getElementById("generated-code").textContent = code;
+  document.getElementById("generated-passcode").textContent = examPasscode;
+  document.getElementById("lookup-code").value = code;
+  document.getElementById("lookup-passcode").value = examPasscode;
   document.getElementById("code-banner").style.display = "block";
 }
 async function loadSubmissions() {
   const code = document.getElementById("lookup-code").value.trim().toUpperCase();
+  const enteredPass = document.getElementById("lookup-passcode").value.trim().toUpperCase();
   const listEl = document.getElementById("submissions-list");
   const statusEl = document.getElementById("dashboard-status");
 
-  if (code.length !== 6) {
-    statusEl.textContent = "Please enter a valid 6-character Join Code.";
+  if (code.length !== 6 || !enteredPass) {
+    statusEl.textContent = "Please enter both the 6-character Join Code and that exam's Passcode.";
     return;
   }
+
+  statusEl.textContent = `Verifying passcode for Join Code ${code}...`;
+
+  const { data: examCheck, error: examErr } = await db
+    .from("exams")
+    .select("proctor_passcode")
+    .eq("code", code)
+    .single();
+
+  if (examErr || !examCheck) {
+    statusEl.textContent = "Exam code not found.";
+    listEl.innerHTML = "";
+    return;
+  }
+
+  if (examCheck.proctor_passcode !== enteredPass) {
+    statusEl.textContent = "Incorrect Exam Passcode for this Join Code.";
+    listEl.innerHTML = "";
+    return;
+  }
+
 
   statusEl.textContent = `Loading submissions for Join Code ${code}...`;
 
