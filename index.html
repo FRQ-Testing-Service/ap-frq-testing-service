@@ -242,7 +242,20 @@ async function startExam() {
     alert("Exam code not found. Double-check the 6-character code with your proctor.");
     return;
   }
+  // Check if this student already submitted or got locked out of this exam
+  const { data: existingSub } = await db
+    .from("submissions")
+    .select("id")
+    .eq("exam_code", joinCode)
+    .ilike("student_name", studentName)
+    .limit(1);
 
+  if ((existingSub && existingSub.length > 0) || localStorage.getItem("locked_" + joinCode)) {
+    startBtn.disabled = false;
+    startBtn.textContent = "I Understand — Start Exam";
+    alert("Access Denied: You have already submitted or been locked out of this exam session. Contact your proctor.");
+    return;
+  }
   // Overwrite hardcoded settings with database values
   totalSeconds = exam.minutes * 60;
   examPrompts = exam.prompts || [];
@@ -275,21 +288,45 @@ document.getElementById("warning-banner").textContent = "";
 }, 4000);
 }
 }
-function lockExam(reason) {
-if (examActive === true) {
-flagCount = flagCount+1
-let currentClock = document.getElementById("timer").textContent;
-flagLog.push(currentClock + " remaining — LOCKED: " + reason);
-document.getElementById("flag-display").textContent="Flags:"+flagCount;
-examActive = false;
-clearInterval(timerLoop);
-document.getElementById("lock-reason").textContent = "Reason: " + reason;
-document.getElementById("lock-screen").style.display = "block";
-document.querySelectorAll(".answer-box").forEach(function(box) {
-box.disabled = true;
-});
-document.getElementById("exam-area").style.display = "none";
-}
+async function lockExam(reason) {
+  if (examActive === true) {
+    flagCount = flagCount + 1;
+    let currentClock = document.getElementById("timer").textContent;
+    flagLog.push(currentClock + " remaining — LOCKED: " + reason);
+    document.getElementById("flag-display").textContent = "Flags:" + flagCount;
+
+    examActive = false;
+    clearInterval(timerLoop);
+
+    // Lock this browser locally against refreshes
+    localStorage.setItem("locked_" + joinCode, "true");
+
+    document.getElementById("lock-reason").textContent = "Reason: " + reason;
+    document.getElementById("lock-screen").style.display = "block";
+    document.querySelectorAll(".answer-box").forEach(function(box) {
+      box.disabled = true;
+    });
+    document.getElementById("exam-area").style.display = "none";
+
+    // Grab whatever partial answers they wrote before locking
+    let answersObj = {};
+    examPrompts.forEach(function(item) {
+      let box = document.getElementById("answer-" + item.letter);
+      answersObj[item.letter] = box ? box.value : "";
+    });
+
+    // Immediately report the locked session to the proctor in Supabase
+    await db
+      .from("submissions")
+      .insert([
+        {
+          exam_code: joinCode,
+          student_name: studentName + " [LOCKED]",
+          answers: answersObj,
+          integrity_logs: flagLog
+        }
+      ]);
+  }
 }
 window.addEventListener("blur", function() {
 addFlag("Left Exam Window");
