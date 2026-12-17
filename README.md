@@ -1,1 +1,1 @@
-©FRQ Testing Service, 2026, All Rights Reserved
+©2026 FRQ Testing Service, All Rights Reserved
